@@ -1,12 +1,20 @@
 require('dotenv').config();
 const express = require('express');
-const { Client, GatewayIntentBits, EmbedBuilder } = require('discord.js');
+const {
+  Client,
+  GatewayIntentBits,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
+} = require('discord.js');
 
 const app = express();
 app.use(express.json());
 
 const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
 const CHANNEL_ID = process.env.CHANNEL_ID;
+const ROLE_ID = process.env.ROLE_ID;
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.login(DISCORD_TOKEN);
@@ -32,21 +40,37 @@ app.post('/new-application', async (req, res) => {
       .setTimestamp();
 
     embed.addFields(
-      { name: '🎮 Pseudo IG', value: get('PSEUDO IG :'), inline: true },
-      { name: '💬 Pseudo Discord', value: get('PSEUDO DISCORD :'), inline: true },
-      { name: '🆔 BattleNet', value: get('BNET :'), inline: true },
-      { name: '⚔️ Classe(s) & Spé(s)', value: get('CLASSE(S) & SPÉ(S) JOUÉE(S) :'), inline: false },
-      { name: '📊 WarcraftLogs', value: get('LIEN WARCRAFTLOGS :'), inline: false },
-      { name: '📈 WowProgress', value: get('LIEN WOWPROGRESS :'), inline: false },
-      { name: '🏆 Expérience (CE/progress)', value: get('EXPÉRIENCE SUR LE JEU (CE/progress) :'), inline: false },
-      { name: '🗓️ Disponibilités entretien vocal', value: get('DISPONIBILITÉS POUR UN ENTRETIEN VOCAL :'), inline: false },
-      { name: '📝 Informations supplémentaires', value: get('INFORMATIONS SUPPLÉMENTAIRES (facultatif) :'), inline: false }
+      { name: '🎮 PSEUDO IG', value: get('PSEUDO IG :'), inline: true },
+      { name: '💬 PSEUDO DISCORD', value: get('PSEUDO DISCORD :'), inline: true },
+      { name: '🆔 BATTLE NET', value: get('BNET :'), inline: true },
+      { name: '⚔️ CLASSE(S) & SPÉ(S)', value: get('CLASSE(S) & SPÉ(S) JOUÉE(S) :'), inline: false },
+      { name: '📊 WARCRAFTLOGS', value: get('LIEN WARCRAFTLOGS :'), inline: false },
+      { name: '📈 WOWPROGRESS', value: get('LIEN WOWPROGRESS :'), inline: false },
+      { name: '🏆 EXPÉRIENCE (CE/progress)', value: get('EXPÉRIENCE SUR LE JEU (CE/progress) :'), inline: false },
+      { name: '🗓️ DISPONIBILITÉS ENTRETIEN VOCAL', value: get('DISPONIBILITÉS POUR UN ENTRETIEN VOCAL :'), inline: false },
+      { name: '📝 INFORMATIONS SUPPLÉMENTAIRES', value: get('INFORMATIONS SUPPLÉMENTAIRES (facultatif) :'), inline: false }
+    );
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('apply_accept')
+        .setLabel('✅ Accepter')
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId('apply_reject')
+        .setLabel('❌ Refuser')
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId('apply_pending')
+        .setLabel('⏳ En attente')
+        .setStyle(ButtonStyle.Secondary)
     );
 
     const channel = await client.channels.fetch(CHANNEL_ID);
     await channel.send({
-      content: '📥 Une nouvelle candidature vient d\'arriver !',
-      embeds: [embed]
+      content: `📥 Nouvelle candidature ! <@&${ROLE_ID}>`,
+      embeds: [embed],
+      components: [row]
     });
 
     res.status(200).send('OK');
@@ -54,6 +78,40 @@ app.post('/new-application', async (req, res) => {
     console.error(err);
     res.status(500).send('Error');
   }
+});
+
+// Gestion des clics sur les boutons
+client.on('interactionCreate', async (interaction) => {
+  if (!interaction.isButton()) return;
+
+  const originalEmbed = interaction.message.embeds[0];
+  const newEmbed = EmbedBuilder.from(originalEmbed);
+
+  let statusText = '';
+  let color = 0xF1C40F;
+
+  switch (interaction.customId) {
+    case 'apply_accept':
+      statusText = `✅ Acceptée par ${interaction.user.tag}`;
+      color = 0x2ECC71;
+      break;
+    case 'apply_reject':
+      statusText = `❌ Refusée par ${interaction.user.tag}`;
+      color = 0xE74C3C;
+      break;
+    case 'apply_pending':
+      statusText = `⏳ Mise en attente par ${interaction.user.tag}`;
+      color = 0x95A5A6;
+      break;
+  }
+
+  newEmbed.setColor(color);
+  newEmbed.setFields(
+    ...originalEmbed.fields,
+  );
+  newEmbed.setDescription(statusText);
+
+  await interaction.update({ embeds: [newEmbed] });
 });
 
 app.listen(3000, () => console.log('Serveur lancé sur le port 3000'));
